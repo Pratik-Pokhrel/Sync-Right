@@ -2,7 +2,13 @@ import axios from "axios";
 import { tokenStorage } from "./tokenStorage";
 
 export const getApiBaseUrl = () => {
-  const configuredUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
+  // VITE_API_URL set     -> cross-origin backend (Vercel + Render).
+  // VITE_API_URL empty   -> same origin as the page (Kubernetes / AWS image).
+  // VITE_API_URL missing -> local dev server on port 8000 in `npm run dev`,
+  //                         same origin in a production build.
+  const configuredUrl =
+    import.meta.env.VITE_API_URL ??
+    (import.meta.env.DEV ? "http://localhost:8000" : "");
   return configuredUrl.replace(/\/$/, "");
 
   // Previous local/LAN fallback. Keep this here for reference if local
@@ -18,7 +24,11 @@ export const getApiBaseUrl = () => {
 };
 
 export const API_BASE_URL = getApiBaseUrl();
-export const API_URL = `${API_BASE_URL}/api`;
+// Path prefix of the REST routes. Empty by default (Render); the Kubernetes
+// image is built with VITE_API_PREFIX=/api to match the server's API_PREFIX.
+const rawPrefix = (import.meta.env.VITE_API_PREFIX || "").replace(/^\/+|\/+$/g, "");
+const API_PREFIX = rawPrefix ? `/${rawPrefix}` : "";
+export const API_URL = `${API_BASE_URL}${API_PREFIX}`;
 
 let csrfToken = null;
 let csrfTokenRequest = null;
