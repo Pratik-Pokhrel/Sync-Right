@@ -2,8 +2,13 @@ import axios from "axios";
 import { tokenStorage } from "./tokenStorage";
 
 export const getApiBaseUrl = () => {
-  // Set VITE_API_URL in Vercel to the Render backend URL.
-  const configuredUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
+  // VITE_API_URL set     -> cross-origin backend (Vercel + Render).
+  // VITE_API_URL empty   -> same origin as the page (Kubernetes / AWS image).
+  // VITE_API_URL missing -> local dev server on port 8000 in `npm run dev`,
+  //                         same origin in a production build.
+  const configuredUrl =
+    import.meta.env.VITE_API_URL ??
+    (import.meta.env.DEV ? "http://localhost:8000" : "");
   return configuredUrl.replace(/\/$/, "");
 
   // Previous local/LAN fallback. Keep this here for reference if local
@@ -19,6 +24,11 @@ export const getApiBaseUrl = () => {
 };
 
 export const API_BASE_URL = getApiBaseUrl();
+// Path prefix of the REST routes. Empty by default (Render); the Kubernetes
+// image is built with VITE_API_PREFIX=/api to match the server's API_PREFIX.
+const rawPrefix = (import.meta.env.VITE_API_PREFIX || "").replace(/^\/+|\/+$/g, "");
+const API_PREFIX = rawPrefix ? `/${rawPrefix}` : "";
+export const API_URL = `${API_BASE_URL}${API_PREFIX}`;
 
 let csrfToken = null;
 let csrfTokenRequest = null;
@@ -27,7 +37,7 @@ export const getCsrfToken = async () => {
   if (csrfToken) return csrfToken;
   if (!csrfTokenRequest) {
     csrfTokenRequest = axios
-      .get(`${API_BASE_URL}/auth/csrf-token`, { withCredentials: true })
+      .get(`${API_URL}/auth/csrf-token`, { withCredentials: true })
       .then((response) => {
         csrfToken = response.data?.csrfToken || null;
         return csrfToken;
@@ -41,7 +51,7 @@ export const getCsrfToken = async () => {
 
 // Create axios instance with base URL pointing to the backend server
 const api = axios.create({
-  baseURL: API_BASE_URL,
+  baseURL: API_URL,
   withCredentials: true, // Enable sending cookies with requests for refresh token
 });
 
@@ -76,7 +86,7 @@ api.interceptors.response.use(
 
       try {
         const response = await axios.post(
-          `${API_BASE_URL}/auth/refresh`,
+          `${API_URL}/auth/refresh`,
           {},
           { withCredentials: true },
         );
@@ -152,7 +162,7 @@ export const submitSessionSummary = async (sessionId, transcript) => {
 // Not an axios call, just builds the download URL, the browser handles
 // the actual GET + file download when the user clicks it.
 export const getSessionReportUrl = (sessionId) =>
-  `${API_BASE_URL}/sessions/${sessionId}/report`;
+  `${API_URL}/sessions/${sessionId}/report`;
 
 /* protect middleware only reads the Authorization header,
   not a cookie, so a plain window.open(getSessionReportUrl(...)) would

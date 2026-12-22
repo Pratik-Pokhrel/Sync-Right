@@ -3,7 +3,8 @@ import { API_BASE_URL } from "./api";
 
 // Base URL is shared with the REST client so the socket and HTTP calls point
 // to the same backend regardless of whether the app is running on localhost or a LAN IP.
-const SOCKET_URL = API_BASE_URL;
+// An empty base URL means same origin, which io() expects as undefined.
+const SOCKET_URL = API_BASE_URL || undefined;
 
 let socket = null;
 

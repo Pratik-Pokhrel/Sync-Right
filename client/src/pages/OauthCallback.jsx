@@ -8,9 +8,14 @@ const OauthCallback = () => {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    const token = params.get('token');
-    const oauthError = params.get('error');
+    // The token arrives in the URL fragment (#token=...) so it is never sent
+    // to a server or written to access logs. Errors stay in the query string.
+    const fragment = new URLSearchParams(location.hash.replace(/^#/, ''));
+    const query = new URLSearchParams(location.search);
+    // The query-string token is only a fallback for the deploy window in which an
+    // older server still redirects with ?token=. Remove it in a later release.
+    const token = fragment.get('token') || query.get('token');
+    const oauthError = query.get('error');
 
     if (token) {
       tokenStorage.setToken(token);
@@ -23,7 +28,7 @@ const OauthCallback = () => {
     }, 0);
 
     return () => clearTimeout(timer);
-  }, [location.search, navigate]);
+  }, [location.search, location.hash, navigate]);
 
   if (error) {
     return (

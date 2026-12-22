@@ -34,7 +34,7 @@ const OAUTH_STATE_COOKIE_OPTIONS = {
   secure: ENV.NODE_ENV === "production",
   sameSite: "lax",
   maxAge: 10 * 60 * 1000,
-  path: "/auth",
+  path: `${ENV.API_PREFIX}/auth`, // must match where the auth routes are mounted
 };
 
 // 1st Step :: Redirect user to Google's consent screen
@@ -114,9 +114,11 @@ export const googleCallback = async (req, res, next) => {
 
     res.cookie("refreshToken", refreshToken, REFRESH_COOKIE_OPTIONS);
 
-    // Redirect to frontend with accessToken in query param
-    // Frontend grabs it from URL, stores in memory, then clears the URL
-    res.redirect(`${ENV.CLIENT_URL}/oauth/callback?token=${accessToken}`);
+    // Redirect to frontend with the accessToken in the URL fragment (#token=...).
+    // Browsers never send the fragment to a server, so it stays out of access
+    // logs (nginx, load balancer) and Referer headers, unlike a query string.
+    // The frontend reads it, stores it, then replaces the URL.
+    res.redirect(`${ENV.CLIENT_URL}/oauth/callback#token=${accessToken}`);
 
     // res.cookie("accessToken", accessToken, ACCESS_COOKIE_OPTIONS);
     // res.cookie("refreshToken", refreshToken, REFRESH_COOKIE_OPTIONS);

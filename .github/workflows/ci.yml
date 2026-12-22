@@ -81,6 +81,66 @@ jobs:
             ${{ secrets.DOCKERHUB_USERNAME }}/syncright-backend:latest
             ${{ secrets.DOCKERHUB_USERNAME }}/syncright-backend:${{ github.sha }}
 
+  # Images for the Kubernetes clusters (lab and AWS). One image per service, tagged with the
+  # short commit SHA only, so a manifest always points at an exact build. On pull requests the
+  # images are built but not pushed, which proves the Dockerfiles still work.
+  build-k8s-images:
+    needs: [lint-server, lint-client]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: server
+            context: ./server
+          - name: client
+            context: ./client
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Work out whether to push
+        id: mode
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GIT_REF: ${{ github.ref }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ] && [ "$GIT_REF" = "refs/heads/main" ]; then
+            echo "push=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "push=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Log in to Docker Hub
+        if: steps.mode.outputs.push == 'true'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Image name and tag
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ secrets.DOCKERHUB_USERNAME }}/syncright-k8s-${{ matrix.name }}
+          tags: type=sha,format=short,prefix=
+
+      - name: Build (and push on main)
+        uses: docker/build-push-action@v5
+        with:
+          context: ${{ matrix.context }}
+          push: ${{ steps.mode.outputs.push == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+      - name: Show the pushed image
+        if: steps.mode.outputs.push == 'true'
+        run: echo "Pushed ${{ steps.meta.outputs.tags }}" >> "$GITHUB_STEP_SUMMARY"
+
   trigger-render-deploy:
     needs: [build-and-push, changes]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.server == 'true'
