@@ -17,6 +17,7 @@ A real-time collaboration platform built on the MERN stack. Rooms support live c
 - [Core Flows](#core-flows)
 - [Security Notes](#security-notes)
 - [Known Limitations](#known-limitations)
+- [Deployment Architecture (Kubernetes on AWS)](#deployment-architecture-kubernetes-on-aws)
 
 ---
 
@@ -119,6 +120,7 @@ Sync-Right/
 ├─ docker-compose for containers/
 │  ├─ for mongodb/docker-compose.yml
 │  └─ for redis/docker-compose.yml
+├─ images/                  # architecture diagram used in this README
 └─ README.md
 ```
 
@@ -345,6 +347,16 @@ Strokes are cached in Redis (`boardCache.js`) keyed by room, with a 4-hour TTL, 
 - Live captioning was attempted in an earlier phase and removed, it never worked reliably and isn't part of this build.
 - WebRTC calls use a full mesh topology, capped at 8 participants for browser connection limits, not suited for large rooms. An SFU would be needed beyond that.
 - Whiteboard drawing is host-only, participants can only view.
+
+---
+
+## Deployment Architecture (Kubernetes on AWS)
+
+![SyncRight on AWS: private-node session architecture](images/syncright-aws-architecture.png)
+
+The app also runs on Kubernetes: a two-node kubeadm cluster in a local lab, and AWS EKS in `ap-southeast-2`, both managed by ArgoCD. On AWS the single EKS node sits in a private subnet with no public IP, its outbound traffic goes through one NAT gateway, and SSH reaches it only through a key-only bastion. During a work session the app is served through the ALB at `syncright.pokhrel.me`, open only to allowed addresses, and the AWS resources are destroyed when the session ends.
+
+The manifests, Terraform and session scripts live in the GitOps repo: [Pratik-Pokhrel/SyncRight-GitOps](https://github.com/Pratik-Pokhrel/SyncRight-GitOps)
 
 ---
 
